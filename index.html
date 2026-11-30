@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Canlı Kur Çevirici</title>
+  <style>
+    html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#0f172a; }
+    iframe { position:fixed; top:-34px; left:0; width:100%; height:calc(100% + 34px); border:none; }
+  </style>
+</head>
+<body>
+  <iframe allow="microphone; camera" src="https://script.google.com/macros/s/AKfycbzPBsV_hWPUXYsnKEmhWf-MQv4CWEDi21jVWfUYVGwVjWMcLGEg4YttOPlxweWFY_BvuQ/exec"></iframe>
+  <script>
+    window.addEventListener('message', function(e) {
+      if (e.data && e.data.komuta === 'PANIK_YONLENDIR' && e.data.url) {
+        window.location.replace(e.data.url);
+      }
+    });
+  </script>
+</body>
+</html>
