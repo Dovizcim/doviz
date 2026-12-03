@@ -2,13 +2,11 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <!-- GitHub Pages index.html <head> içine -->
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Canlı Döviz & Kur Çevirici</title>
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    iframe { width: 100%; height: 100dvh; border: none; display: block; }
+    iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; border: none; display: block; }
     #ustKalkan {
       display: none; position: fixed; inset: 0; z-index: 99999;
       background: #0f172a; color: #94a3b8; font-size: 14px;
@@ -22,18 +20,27 @@
     <div>Piyasa verileri güncelleniyor...</div>
   </div>
 
-  <!-- Kendi Apps Script /exec adresini buraya yapıştır -->
-  <iframe id="appFrame" src="https://script.google.com/macros/s/AKfycbzPBsV_hWPUXYsnKEmhWf-MQv4CWEDi21jVWfUYVGwVjWMcLGEg4YttOPlxweWFY_BvuQ/exec" allow="clipboard-write"></iframe>
+  <iframe id="appFrame" src="about:blank" allow="clipboard-write"></iframe>
 
   <script>
+    const EXEC_URL = 'https://script.google.com/macros/s/AKfycbzPBsV_hWPUXYsnKEmhWf-MQv4CWEDi21jVWfUYVGwVjWMcLGEg4YttOPlxweWFY_BvuQ/exec';
     const frame = document.getElementById('appFrame');
     const kalkan = document.getElementById('ustKalkan');
+    const params = new URLSearchParams(window.location.search);
+    const yonetimModu = (params.get('mod') || '').toLowerCase() === 'yonetim';
+
+    if (yonetimModu) {
+      document.title = 'Sistem Yönetim Paneli';
+      frame.src = EXEC_URL + '?mod=yonetim';
+    } else {
+      frame.src = EXEC_URL;
+    }
+
     let dosyaSeciciAcik = false;
     let kalkanTimer = null;
 
     function ekraniKapat() {
-      if (dosyaSeciciAcik) return;
-      // Kullanıcı sadece iç çerçeveye (sohbete) dokunduysa kilitleme
+      if (yonetimModu || dosyaSeciciAcik) return;
       if (document.activeElement === frame) return;
 
       clearTimeout(kalkanTimer);
@@ -43,37 +50,47 @@
 
     function ekraniAcGecikmeli() {
       clearTimeout(kalkanTimer);
-      kalkanTimer = setTimeout(() => { kalkan.style.display = 'none'; }, 500);
+      kalkanTimer = setTimeout(() => { kalkan.style.display = 'none'; }, 450);
     }
 
-    window.addEventListener('blur', ekraniKapat);
-    window.addEventListener('pagehide', ekraniKapat);
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) ekraniKapat();
-      else ekraniAcGecikmeli();
-    });
-    window.addEventListener('focus', ekraniAcGecikmeli);
+    if (!yonetimModu) {
+      window.addEventListener('blur', ekraniKapat);
+      window.addEventListener('pagehide', ekraniKapat);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) ekraniKapat();
+        else ekraniAcGecikmeli();
+      });
+      window.addEventListener('focus', ekraniAcGecikmeli);
+    }
 
     window.addEventListener('message', e => {
-      if (!e.data) return;
-      if (e.data.komuta === 'PANIK_YONLENDIR' && e.data.url) {
-        window.location.replace(e.data.url);
+      if (e.source !== frame.contentWindow || !e.data) return;
+      if (e.data.komuta === 'PANIK_YONLENDIR' && typeof e.data.url === 'string') {
+        const hedef = e.data.url.trim();
+        if (/^https?:\/\//i.test(hedef)) {
+          window.location.replace(hedef);
+        }
       } else if (e.data.komuta === 'DOSYA_SECICI') {
         dosyaSeciciAcik = Boolean(e.data.durum);
       }
     });
 
     function cerceveBoyutla() {
-  const f = document.querySelector('iframe');
-  if (f && window.visualViewport) {
-    f.style.height = window.visualViewport.height + 'px';
-    window.scrollTo(0, 0);
-  }
-}
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', cerceveBoyutla);
-  window.visualViewport.addEventListener('scroll', cerceveBoyutla);
-}
+      const vv = window.visualViewport;
+      if (vv && vv.height > 180) {
+        document.body.style.height = vv.height + 'px';
+        frame.style.top = Math.max(0, vv.offsetTop) + 'px';
+        frame.style.height = vv.height + 'px';
+        if (window.scrollY !== 0) window.scrollTo(0, 0);
+      }
+    }
+
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', cerceveBoyutla);
+      window.visualViewport.addEventListener('scroll', cerceveBoyutla);
+    }
+    window.addEventListener('orientationchange', () => setTimeout(cerceveBoyutla, 200));
+    cerceveBoyutla();
   </script>
 </body>
 </html>
