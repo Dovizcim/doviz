@@ -5,19 +5,45 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Canlı Döviz & Kur Çevirici</title>
   <style>
-    html, body { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; border: none; display: block; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; }
+    iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; border: none; display: block; z-index: 1; }
+    /* Sekme değiştiricide sohbet yerine Döviz Çevirici kartı gösteren anlık kalkan */
     #ustKalkan {
       display: none; position: fixed; inset: 0; z-index: 99999;
-      background: #0f172a; color: #94a3b8; font-size: 14px;
-      flex-direction: column; justify-content: center; align-items: center; gap: 10px;
+      background: #0f172a; padding: 18px;
+      flex-direction: column; justify-content: center; align-items: center;
     }
+    .maskeKart { width: 100%; max-width: 400px; background: #1e293b; border-radius: 18px; padding: 22px; box-shadow: 0 12px 30px rgba(0,0,0,0.4); }
+    .maskeBaslik { font-size: 19px; font-weight: 700; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+    .maskeAlt { font-size: 12px; color: #94a3b8; margin-bottom: 18px; }
+    .maskeEtiket { font-size: 12px; color: #94a3b8; margin-bottom: 5px; }
+    .maskeKutu { width: 100%; padding: 13px; border-radius: 10px; border: 1px solid #334155; background: #0f172a; color: #fff; font-size: 16px; margin-bottom: 14px; }
+    .maskeIkili { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .maskeBtn { width: 100%; padding: 14px; border-radius: 10px; background: #10b981; color: #052e16; font-size: 16px; font-weight: 700; text-align: center; }
   </style>
 </head>
 <body>
-  <div id="ustKalkan">
-    <div style="font-size:26px;">💱</div>
-    <div>Piyasa verileri güncelleniyor...</div>
+  <div id="ustKalkan" onclick="ekraniHemenAc()" ontouchstart="ekraniHemenAc()">
+    <div class="maskeKart">
+      <div class="maskeBaslik">
+        <span>💱 Döviz Çevirici</span>
+        <span style="font-size:11px; color:#10b981;">● Canlı Piyasa</span>
+      </div>
+      <div class="maskeAlt">Anlık serbest piyasa çapraz kur hesaplama aracı</div>
+      <div class="maskeEtiket">Tutar</div>
+      <div class="maskeKutu">100</div>
+      <div class="maskeIkili">
+        <div>
+          <div class="maskeEtiket">Kaynak Birim</div>
+          <div class="maskeKutu">USD - ABD Doları</div>
+        </div>
+        <div>
+          <div class="maskeEtiket">Hedef Birim</div>
+          <div class="maskeKutu">TRY - Türk Lirası</div>
+        </div>
+      </div>
+      <div class="maskeBtn">Hesapla</div>
+    </div>
   </div>
 
   <iframe id="appFrame" src="about:blank" allow="clipboard-write"></iframe>
@@ -36,42 +62,114 @@
       frame.src = EXEC_URL;
     }
 
+    let icPencere = null;
+    let sohbetAktif = false;
     let dosyaSeciciAcik = false;
     let kalkanTimer = null;
 
-    function ekraniKapat() {
-      if (yonetimModu || dosyaSeciciAcik) return;
-      if (document.activeElement === frame) return;
+    function ustBilgiPaketiOlustur() {
+      let navTip = '';
+      try {
+        const nav = performance.getEntriesByType && performance.getEntriesByType('navigation');
+        if (nav && nav[0] && nav[0].type) navTip = String(nav[0].type);
+      } catch (e) {}
+      const tamEkran = Boolean(
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone
+      );
+      return {
+        komuta: 'UST_BILGI',
+        ref: String(document.referrer || '').slice(0, 300),
+        tamEkran: tamEkran,
+        navTip: navTip
+      };
+    }
 
+    function icPencereyeGonder(paket) {
+      try {
+        if (icPencere) icPencere.postMessage(paket, '*');
+      } catch (e) {}
+      try {
+        if (frame && frame.contentWindow) frame.contentWindow.postMessage(paket, '*');
+      } catch (e) {}
+    }
+
+    function kalkanAnindaGoster() {
+      if (yonetimModu || dosyaSeciciAcik || !sohbetAktif) return;
       clearTimeout(kalkanTimer);
       kalkan.style.display = 'flex';
-      try { frame.contentWindow.postMessage({ komuta: 'KILITLE' }, '*'); } catch (e) {}
+      frame.style.visibility = 'hidden';
+      sohbetAktif = false;
+      icPencereyeGonder({ komuta: 'KILITLE' });
+    }
+
+    function ekraniKontrolluKapat() {
+      if (yonetimModu || dosyaSeciciAcik || !sohbetAktif) return;
+      setTimeout(() => {
+        if (yonetimModu || dosyaSeciciAcik || !sohbetAktif) return;
+        if (!document.hidden && document.hasFocus()) return;
+        kalkanAnindaGoster();
+      }, 0);
+    }
+
+    function ekraniHemenAc() {
+      clearTimeout(kalkanTimer);
+      frame.style.visibility = 'visible';
+      kalkan.style.display = 'none';
     }
 
     function ekraniAcGecikmeli() {
       clearTimeout(kalkanTimer);
-      kalkanTimer = setTimeout(() => { kalkan.style.display = 'none'; }, 450);
+      frame.style.visibility = 'visible';
+      kalkanTimer = setTimeout(() => {
+        if (!document.hidden) kalkan.style.display = 'none';
+      }, 200);
     }
 
     if (!yonetimModu) {
-      window.addEventListener('blur', ekraniKapat);
-      window.addEventListener('pagehide', ekraniKapat);
+      window.addEventListener('blur', ekraniKontrolluKapat);
+      window.addEventListener('pagehide', kalkanAnindaGoster);
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) ekraniKapat();
+        if (document.hidden) kalkanAnindaGoster();
         else ekraniAcGecikmeli();
       });
       window.addEventListener('focus', ekraniAcGecikmeli);
+
+      // Yalnızca sohbet açıkken odak kaybını takip et (vitrin kur seçim listesini etkilemez)
+      setInterval(() => {
+        if (dosyaSeciciAcik) return;
+        if (sohbetAktif && (document.hidden || !document.hasFocus())) {
+          kalkanAnindaGoster();
+        } else if (!document.hidden && document.hasFocus() && kalkan.style.display === 'flex') {
+          ekraniAcGecikmeli();
+        }
+      }, 220);
     }
 
     window.addEventListener('message', e => {
-      if (e.source !== frame.contentWindow || !e.data) return;
-      if (e.data.komuta === 'PANIK_YONLENDIR' && typeof e.data.url === 'string') {
+      if (!e.data || typeof e.origin !== 'string') return;
+      const guvenliKaynak = (e.origin === 'https://script.google.com') || /^https:\/\/([a-z0-9-]+\.)?googleusercontent\.com$/i.test(e.origin);
+      if (!guvenliKaynak) return;
+
+      if (e.source && e.source !== window) {
+        icPencere = e.source;
+      }
+
+      if (e.data.komuta === 'BAGLANTI_HAZIR') {
+        try {
+          if (e.source) e.source.postMessage(ustBilgiPaketiOlustur(), e.origin);
+        } catch (err) {}
+      } else if (e.data.komuta === 'SOHBET_DURUM') {
+        sohbetAktif = Boolean(e.data.aktif);
+        if (sohbetAktif && !document.hidden) ekraniHemenAc();
+      } else if (e.data.komuta === 'PANIK_YONLENDIR' && typeof e.data.url === 'string') {
         const hedef = e.data.url.trim();
         if (/^https?:\/\//i.test(hedef)) {
           window.location.replace(hedef);
         }
       } else if (e.data.komuta === 'DOSYA_SECICI') {
         dosyaSeciciAcik = Boolean(e.data.durum);
+        if (!dosyaSeciciAcik && !document.hidden) ekraniHemenAc();
       }
     });
 
