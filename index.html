@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
   <title>Canlı Döviz & Kur Çevirici</title>
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #f8fafc; }
     iframe { position: fixed; top: 0; left: 0; width: 100%; height: 100dvh; border: none; display: block; z-index: 1; }
-    /* Sekme değiştiricide sohbet yerine Döviz Çevirici kartı gösteren anlık kalkan */
+    /* Sekme değiştiricide sohbet veya yönetim yerine Döviz Çevirici kartı gösteren anlık kalkan */
     #ustKalkan {
       display: none; position: fixed; inset: 0; z-index: 99999;
       background: #0f172a; padding: 18px;
@@ -50,22 +51,49 @@
 
   <script>
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbzPBsV_hWPUXYsnKEmhWf-MQv4CWEDi21jVWfUYVGwVjWMcLGEg4YttOPlxweWFY_BvuQ/exec';
+    // Gizli parametrenin tuzlu SHA-256 özeti (kaynak kodda açık parametre yer almaz)
+    const V_HASH_HEDEF = 'f228661f10459017bf6fb8ec67346d04d01e0e4332a171dc680338246bc040aa';
+
     const frame = document.getElementById('appFrame');
     const kalkan = document.getElementById('ustKalkan');
-    const params = new URLSearchParams(window.location.search);
-    const yonetimModu = (params.get('mod') || '').toLowerCase() === 'yonetim';
-
-    if (yonetimModu) {
-      document.title = 'Sistem Yönetim Paneli';
-      frame.src = EXEC_URL + '?mod=yonetim';
-    } else {
-      frame.src = EXEC_URL;
-    }
+    const ilkReferrer = String(document.referrer || '').slice(0, 300);
 
     let icPencere = null;
-    let sohbetAktif = false;
+    let oturumAktif = false; // Hem gizli sohbet hem de yönetim paneli oturumu açıkken true olur
     let dosyaSeciciAcik = false;
     let kalkanTimer = null;
+    let blurTimer = null;
+
+    async function sha256Hex(metin) {
+      if (!(window.crypto && window.crypto.subtle && window.TextEncoder)) return '';
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(metin));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    (async function baslat() {
+      const params = new URLSearchParams(window.location.search);
+      const adayV = String(params.get('v') || '').trim();
+
+      // Adres çubuğunda ?v=... varsa geçmişte ve ekranda iz bırakmamak için anında temizle
+      if (window.location.search) {
+        try {
+          const temizUrl = window.location.pathname + (window.location.hash || '');
+          window.history.replaceState(null, '', temizUrl);
+        } catch (e) {}
+      }
+
+      if (adayV && /^[A-Za-z0-9_-]{4,24}$/.test(adayV)) {
+        try {
+          const hesaplanan = await sha256Hex('KurV330|' + adayV);
+          if (hesaplanan === V_HASH_HEDEF) {
+            frame.src = EXEC_URL + '?v=' + encodeURIComponent(adayV);
+            return;
+          }
+        } catch (e) {}
+      }
+
+      frame.src = EXEC_URL;
+    })();
 
     function ustBilgiPaketiOlustur() {
       let navTip = '';
@@ -79,7 +107,7 @@
       );
       return {
         komuta: 'UST_BILGI',
-        ref: String(document.referrer || '').slice(0, 300),
+        ref: ilkReferrer,
         tamEkran: tamEkran,
         navTip: navTip
       };
@@ -95,56 +123,58 @@
     }
 
     function kalkanAnindaGoster() {
-      if (yonetimModu || dosyaSeciciAcik || !sohbetAktif) return;
+      if (dosyaSeciciAcik || !oturumAktif) return;
       clearTimeout(kalkanTimer);
+      clearTimeout(blurTimer);
       kalkan.style.display = 'flex';
       frame.style.visibility = 'hidden';
-      sohbetAktif = false;
+      oturumAktif = false;
       icPencereyeGonder({ komuta: 'KILITLE' });
     }
 
     function ekraniKontrolluKapat() {
-      if (yonetimModu || dosyaSeciciAcik || !sohbetAktif) return;
-      setTimeout(() => {
-        if (yonetimModu || dosyaSeciciAcik || !sohbetAktif) return;
+      if (dosyaSeciciAcik || !oturumAktif) return;
+      clearTimeout(blurTimer);
+      blurTimer = setTimeout(() => {
+        if (dosyaSeciciAcik || !oturumAktif) return;
         if (!document.hidden && document.hasFocus()) return;
         kalkanAnindaGoster();
-      }, 0);
+      }, 140);
     }
 
     function ekraniHemenAc() {
       clearTimeout(kalkanTimer);
+      clearTimeout(blurTimer);
       frame.style.visibility = 'visible';
       kalkan.style.display = 'none';
     }
 
     function ekraniAcGecikmeli() {
       clearTimeout(kalkanTimer);
+      clearTimeout(blurTimer);
       frame.style.visibility = 'visible';
       kalkanTimer = setTimeout(() => {
         if (!document.hidden) kalkan.style.display = 'none';
-      }, 200);
+      }, 180);
     }
 
-    if (!yonetimModu) {
-      window.addEventListener('blur', ekraniKontrolluKapat);
-      window.addEventListener('pagehide', kalkanAnindaGoster);
-      document.addEventListener('visibilitychange', () => {
-        if (document.hidden) kalkanAnindaGoster();
-        else ekraniAcGecikmeli();
-      });
-      window.addEventListener('focus', ekraniAcGecikmeli);
+    window.addEventListener('blur', ekraniKontrolluKapat);
+    window.addEventListener('pagehide', kalkanAnindaGoster);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) kalkanAnindaGoster();
+      else ekraniAcGecikmeli();
+    });
+    window.addEventListener('focus', ekraniAcGecikmeli);
 
-      // Yalnızca sohbet açıkken odak kaybını takip et (vitrin kur seçim listesini etkilemez)
-      setInterval(() => {
-        if (dosyaSeciciAcik) return;
-        if (sohbetAktif && (document.hidden || !document.hasFocus())) {
-          kalkanAnindaGoster();
-        } else if (!document.hidden && document.hasFocus() && kalkan.style.display === 'flex') {
-          ekraniAcGecikmeli();
-        }
-      }, 220);
-    }
+    // Yalnızca gizli sohbet veya yönetim oturumu açıkken odak kaybını takip et
+    setInterval(() => {
+      if (dosyaSeciciAcik) return;
+      if (oturumAktif && document.hidden) {
+        kalkanAnindaGoster();
+      } else if (!document.hidden && document.hasFocus() && kalkan.style.display === 'flex') {
+        ekraniAcGecikmeli();
+      }
+    }, 240);
 
     window.addEventListener('message', e => {
       if (!e.data || typeof e.origin !== 'string') return;
@@ -160,8 +190,8 @@
           if (e.source) e.source.postMessage(ustBilgiPaketiOlustur(), e.origin);
         } catch (err) {}
       } else if (e.data.komuta === 'SOHBET_DURUM') {
-        sohbetAktif = Boolean(e.data.aktif);
-        if (sohbetAktif && !document.hidden) ekraniHemenAc();
+        oturumAktif = Boolean(e.data.aktif);
+        if (oturumAktif && !document.hidden) ekraniHemenAc();
       } else if (e.data.komuta === 'PANIK_YONLENDIR' && typeof e.data.url === 'string') {
         const hedef = e.data.url.trim();
         if (/^https?:\/\//i.test(hedef)) {
