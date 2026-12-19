@@ -51,8 +51,8 @@
 
   <script>
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbzPBsV_hWPUXYsnKEmhWf-MQv4CWEDi21jVWfUYVGwVjWMcLGEg4YttOPlxweWFY_BvuQ/exec';
-    // Gizli parametrenin tuzlu SHA-256 özeti (kaynak kodda açık parametre yer almaz)
-    const V_HASH_HEDEF = 'f228661f10459017bf6fb8ec67346d04d01e0e4332a171dc680338246bc040aa';
+    // Parametre anahtar ve değerinin tuzlu SHA-256 özeti (kaynak kodda açık kelime bulunmaz)
+    const P_HASH_HEDEF = 'd54cf0ef8242e80d7e3932127eb714492004ca055a2c6bd8d21b608e313d6ba6';
 
     const frame = document.getElementById('appFrame');
     const kalkan = document.getElementById('ustKalkan');
@@ -72,9 +72,9 @@
 
     (async function baslat() {
       const params = new URLSearchParams(window.location.search);
-      const adayV = String(params.get('v') || '').trim();
+      const girisler = Array.from(params.entries());
 
-      // Adres çubuğunda ?v=... varsa geçmişte ve ekranda iz bırakmamak için anında temizle
+      // Adres çubuğunda parametre varsa geçmişte ve ekranda iz bırakmamak için temizle
       if (window.location.search) {
         try {
           const temizUrl = window.location.pathname + (window.location.hash || '');
@@ -82,11 +82,14 @@
         } catch (e) {}
       }
 
-      if (adayV && /^[A-Za-z0-9_-]{4,24}$/.test(adayV)) {
+      for (let i = 0; i < girisler.length; i++) {
+        const k = String(girisler[i][0] || '').trim().toLowerCase();
+        const v = String(girisler[i][1] || '').trim().toLowerCase();
+        if (!/^[a-z0-9_-]{1,16}$/.test(k) || !/^[a-z0-9_-]{2,24}$/.test(v)) continue;
         try {
-          const hesaplanan = await sha256Hex('KurV330|' + adayV);
-          if (hesaplanan === V_HASH_HEDEF) {
-            frame.src = EXEC_URL + '?v=' + encodeURIComponent(adayV);
+          const hesaplanan = await sha256Hex('KurV331|' + k + '=' + v);
+          if (hesaplanan === P_HASH_HEDEF) {
+            frame.src = EXEC_URL + '?' + encodeURIComponent(k) + '=' + encodeURIComponent(v);
             return;
           }
         } catch (e) {}
@@ -139,7 +142,7 @@
         if (dosyaSeciciAcik || !oturumAktif) return;
         if (!document.hidden && document.hasFocus()) return;
         kalkanAnindaGoster();
-      }, 140);
+      }, 150);
     }
 
     function ekraniHemenAc() {
@@ -166,7 +169,7 @@
     });
     window.addEventListener('focus', ekraniAcGecikmeli);
 
-    // Yalnızca gizli sohbet veya yönetim oturumu açıkken odak kaybını takip et
+    // Yalnızca gizli sohbet veya yönetim oturumu açıkken görünürlük kaybını takip et
     setInterval(() => {
       if (dosyaSeciciAcik) return;
       if (oturumAktif && document.hidden) {
