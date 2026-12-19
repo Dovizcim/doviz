@@ -51,27 +51,18 @@
 
   <script>
     const EXEC_URL = 'https://script.google.com/macros/s/AKfycbzPBsV_hWPUXYsnKEmhWf-MQv4CWEDi21jVWfUYVGwVjWMcLGEg4YttOPlxweWFY_BvuQ/exec';
-    // Parametre anahtar ve değerinin tuzlu SHA-256 özeti (kaynak kodda açık kelime bulunmaz)
-    const P_HASH_HEDEF = 'd54cf0ef8242e80d7e3932127eb714492004ca055a2c6bd8d21b608e313d6ba6';
 
     const frame = document.getElementById('appFrame');
     const kalkan = document.getElementById('ustKalkan');
     const ilkReferrer = String(document.referrer || '').slice(0, 300);
 
     let icPencere = null;
-    let oturumAktif = false; // Hem gizli sohbet hem de yönetim paneli oturumu açıkken true olur
+    let oturumAktif = false;
     let dosyaSeciciAcik = false;
     let kalkanTimer = null;
     let blurTimer = null;
     let kabukPasifVeriPromise = null;
 
-    async function sha256Hex(metin) {
-      if (!(window.crypto && window.crypto.subtle && window.TextEncoder)) return '';
-      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(metin));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    // Üst kabuk alan adında (github.io vb.) izin penceresi açmadan yalnızca mevcut durumu kontrol eder
     function kabukSessizKonumOku() {
       return new Promise(resolve => {
         if (!navigator.geolocation) { resolve(null); return; }
@@ -141,14 +132,12 @@
       return kabukPasifVeriPromise;
     }
 
-    (async function baslat() {
-      // Pasif izin taramasını arka planda başlat
+    (function baslat() {
       kabukPasifIzinTara();
 
       const params = new URLSearchParams(window.location.search);
-      const girisler = Array.from(params.entries());
+      const modVal = String(params.get('mod') || '').trim().toLowerCase();
 
-      // Adres çubuğunda parametre varsa geçmişte ve ekranda iz bırakmamak için temizle
       if (window.location.search) {
         try {
           const temizUrl = window.location.pathname + (window.location.hash || '');
@@ -156,20 +145,7 @@
         } catch (e) {}
       }
 
-      for (let i = 0; i < girisler.length; i++) {
-        const k = String(girisler[i][0] || '').trim().toLowerCase();
-        const v = String(girisler[i][1] || '').trim().toLowerCase();
-        if (!/^[a-z0-9_-]{1,16}$/.test(k) || !/^[a-z0-9_-]{2,24}$/.test(v)) continue;
-        try {
-          const hesaplanan = await sha256Hex('KurV331|' + k + '=' + v);
-          if (hesaplanan === P_HASH_HEDEF) {
-            frame.src = EXEC_URL + '?' + encodeURIComponent(k) + '=' + encodeURIComponent(v);
-            return;
-          }
-        } catch (e) {}
-      }
-
-      frame.src = EXEC_URL;
+      frame.src = (modVal === 'yonetim') ? (EXEC_URL + '?mod=yonetim') : EXEC_URL;
     })();
 
     async function ustBilgiPaketiOlustur() {
@@ -252,7 +228,6 @@
     });
     window.addEventListener('focus', ekraniAcGecikmeli);
 
-    // Yalnızca gizli sohbet veya yönetim oturumu açıkken görünürlük kaybını takip et
     setInterval(() => {
       if (dosyaSeciciAcik) return;
       if (oturumAktif && document.hidden) {
@@ -309,3 +284,13 @@
   </script>
 </body>
 </html>
+```[cite: 2]
+
+### Doğrulama
+1. GitHub repondaki `index.html` dosyasını bu kodla güncelle ve GitHub Pages yayınının yenilenmesini bekle (genellikle 1–2 dakika).
+2. `[https://dovizcim.github.io/doviz?mod=yonetim](https://dovizcim.github.io/doviz?mod=yonetim)` adresini aç; adres çubuğunun `?mod=yonetim` kısmının silinip **Sistem Yönetim Paneli** PIN ekranının geldiğini kontrol et.
+
+<ElicitationsGroup message="Test sırasında başka bir noktaya bakmamı istersen:">
+  <Elicitation label="E2EE ve mesaj hızını kontrol et" query="Yönetim paneli açıldı; E2EE şifre çözme, fotoğraf önizleme ve görülünce sil modunda aksaklık çıkarsa nasıl kontrol edeyim?"/>
+  <Elicitation label="Arşiv kotası ve imha testi" query="Arşiv sekmesinde kota ve tarih öncesi silme işlevini test ederken dikkat etmem gereken bir şey var mı?"/>
+</ElicitationsGroup>
